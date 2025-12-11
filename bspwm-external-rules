@@ -122,6 +122,7 @@ match_floating() {
         pavucontrol:*) emit "state=floating"; return 0 ;;
         mpv:*) emit "state=floating"; return 0 ;;
         blueman-manager:*) emit "state=floating"; return 0 ;;
+        qalculate-qt:*) emit "state=floating"; return 0 ;;
         thunderbird-default:msgcompose) emit "state=floating sticky=on"; return 0 ;;
         focotimer:*) emit "state=floating border=off focus=off rectangle=300x300+1520+450"; return 0 ;;
         atcos:*) emit "state=floating follow=on"; return 0 ;;
