@@ -7,14 +7,9 @@
   while pgrep -u $UID -x polybar >/dev/null; do sleep 0.5; done
 
   outputs=$(xrandr --query | grep " connected" | cut -d" " -f1)
-  tray_output=eDP-1
-
-  # Prefer HDMI-1 if present
-  for m in $outputs; do
-    if [[ $m == "HDMI-2-1" ]]; then
-      tray_output=$m
-    fi
-  done
+  # Tray goes on the primary output (bspwmrc makes the external one primary)
+  tray_output=$(xrandr --query | awk '/ connected primary/ {print $1}')
+  tray_output=${tray_output:-eDP-1}
 
   for m in $outputs; do
     export MONITOR=$m
