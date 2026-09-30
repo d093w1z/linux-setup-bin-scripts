@@ -11,7 +11,7 @@
 
   # Prefer HDMI-1 if present
   for m in $outputs; do
-    if [[ $m == "HDMI-1" ]]; then
+    if [[ $m == "HDMI-2-1" ]]; then
       tray_output=$m
     fi
   done
