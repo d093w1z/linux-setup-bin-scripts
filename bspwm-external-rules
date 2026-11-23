@@ -12,9 +12,10 @@ log_info() {
     printf '%s [INFO] %s\n' "$(date '+%F %T')" "$*" >> "$LOG_FILE"
 }
 
+# Debug logging (every window) only with BSPWM_RULES_VERBOSE=1
 log_debug() {
+    [[ "$BSPWM_RULES_VERBOSE" = "1" ]] || return 0
     printf '%s [DEBUG] %s\n' "$(date '+%F %T')" "$*" >> "$DEBUG_LOG"
-    [[ "$BSPWM_RULES_VERBOSE" = "1" ]] && printf '%s [DEBUG] %s\n' "$(date '+%F %T')" "$*" >> "$LOG_FILE"
 }
 
 log_error() {
@@ -83,7 +84,6 @@ is_picture_in_picture() {
     # Firefox PiP variations
     [[ "$window_role" == "pictureinpicture" ]] && return 0
     [[ "$window_title" == "picture-in-picture" ]] && return 0
-    [[ "$window_title" == *"pip"* ]] && return 0
 
     # Chromium/Firefox utility type
     grep -q '_net_wm_window_type_utility' <<< "$window_types" || return 1
