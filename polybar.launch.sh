@@ -11,9 +11,9 @@
   # Only active monitors (connected-but-off outputs would make polybar fail)
   monitors=$(polybar --list-monitors)
   outputs=$(cut -d: -f1 <<<"$monitors")
-  # Tray goes on the primary output (bspwmrc makes the external one primary)
-  tray_output=$(awk -F: '/\(primary\)/ {print $1}' <<<"$monitors")
-  tray_output=${tray_output:-eDP-1}
+  # Tray goes on the internal panel; fall back to the primary output if it's off
+  tray_output=eDP-1
+  grep -qx "$tray_output" <<<"$outputs" || tray_output=$(awk -F: '/\(primary\)/ {print $1}' <<<"$monitors")
 
   for m in $outputs; do
     export MONITOR=$m
