@@ -4,7 +4,9 @@
   flock 200
 
   killall -q polybar
-  while pgrep -u $UID -x polybar >/dev/null; do sleep 0.5; done
+  # A hung polybar can ignore SIGTERM; never wait forever while holding the lock
+  for _ in $(seq 20); do pgrep -u $UID -x polybar >/dev/null || break; sleep 0.1; done
+  killall -q -9 polybar
 
   # Only active monitors (connected-but-off outputs would make polybar fail)
   monitors=$(polybar --list-monitors)
