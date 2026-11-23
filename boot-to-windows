@@ -1,40 +1,18 @@
 #!/bin/bash
+#
+# Reboot into Windows once, via UEFI BootNext (independent of GRUB config).
+# Needs the sudoers rule in /etc/sudoers.d/boot-to-windows:
+#   <user> ALL=(root) NOPASSWD: /usr/bin/efibootmgr --bootnext <NNNN>
 
-LOGFILE="/tmp/boot-to-windows.log"
-exec > >(tee -a "$LOGFILE") 2>&1
+fail() { notify-send "Reboot to Windows" "❌ $1"; echo "[ERROR] $1" >&2; exit 1; }
 
-echo "=== $(date) ==="
-echo "[INFO] Searching for Windows menuentry in /boot/grub/grub.cfg..."
+# "Boot0003* Windows Boot Manager ..." -> 0003 (listing needs no root)
+num=$(efibootmgr | sed -nE 's/^Boot([0-9A-Fa-f]{4})\*? Windows Boot Manager.*/\1/p' | head -1)
+[[ -n $num ]] || fail "Windows Boot Manager not found in UEFI entries"
 
-# Extract all menuentry names
-readarray -t entries < <(awk -F"'" '/menuentry / {print $2}' /boot/grub/grub.cfg)
+sudo -n /usr/bin/efibootmgr --bootnext "$num" >/dev/null \
+    || fail "sudo rule missing for: efibootmgr --bootnext $num"
 
-windows_entry=""
-for entry in "${entries[@]}"; do
-    if [[ "${entry,,}" == *windows* ]]; then
-        windows_entry="$entry"
-        break
-    fi
-done
-
-if [[ -z "$windows_entry" ]]; then
-    notify-send "Reboot to Windows" "❌ Windows entry not found in GRUB"
-    echo "[ERROR] Windows entry not found"
-    exit 1
-fi
-
-echo "[INFO] Found Windows entry: '$windows_entry'"
-
-# Set Windows for next boot only using full entry name
-if sudo grub-reboot "$windows_entry"; then
-    notify-send "Reboot to Windows" "✅ Will reboot into: $windows_entry"
-    echo "[INFO] grub-reboot successful"
-    echo "[INFO] Rebooting system..."
-    sleep 1
-    systemctl reboot
-else
-    notify-send "Reboot to Windows" "❌ Failed to set grub-reboot"
-    echo "[ERROR] grub-reboot failed"
-    exit 1
-fi
-
+notify-send "Reboot to Windows" "✅ Rebooting into Windows"
+sleep 1
+systemctl reboot
