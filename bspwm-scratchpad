@@ -12,7 +12,9 @@ fi
 
 # Get id of process by class name and then fallback to instance name
 exec_name=$(head -1 <<<"${1}" | cut -f1 -d' ')
-id=$(xdo id -N "${exec_name}" || xdo id -n "${exec_name}")
+# Only windows bspwm manages (apps like Thunar also own hidden helper windows)
+find_ids() { { xdo id -N "${exec_name}" || xdo id -n "${exec_name}"; } | grep -Fxf <(bspc query -N -n .window); }
+id=$(find_ids)
 
 executable=${1}
 shift
@@ -30,15 +32,23 @@ while [ -n "${1}" ]; do
 done
 
 if [ -z "${id}" ]; then
-#    exec_id=$(xdo id -N "${exec_name}" || xdo id -n "${exec_name}")
-#    executable="${executable}; sleep 0.4; bspc node \$(xdo id -N \"${exec_name}\" || xdo id -n \"${exec_name}\") -t floating -g sticky"
-    # bspc rule -a \* -o state=floating && ${executable}&
-    ~/bin/bspwm-floatwin && ${executable}&
-    #read  -n 1 -p "Input Selection:" mainmenuinput
-    #sleep 2;bspc node $(xdo id -N "${exec_name}" || xdo id -n "${exec_name}") -t floating -g sticky
+    if ! command -v "${executable%% *}" >/dev/null; then
+        notify-send "Scratchpad" "${executable%% *} is not installed"
+        exit 1
+    fi
+    # Launch, then float+stick the window once it maps (by class/instance, so no
+    # wildcard one-shot rule that could linger and grab some other window)
+    ${executable} &
+    for _ in $(seq 300); do id=$(find_ids | head -1); [ -n "${id}" ] && break; sleep 0.1; done
+    # Empty id would make bspc act on the focused window
+    if [ -n "${id}" ]; then
+        bspc node "${id}" -t floating -g sticky
+    else
+        notify-send "Scratchpad" "No ${exec_name} window after launching: ${executable}"
+    fi
 else
     while read -r instance; do
         bspc node "${instance}" --flag hidden --to-monitor focused --focus
-        bspc node "${id}" -t floating -g sticky
+        bspc node "${instance}" -t floating -g sticky
     done <<<"${id}"
 fi
