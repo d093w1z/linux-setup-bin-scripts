@@ -1,106 +1,83 @@
 #!/usr/bin/env bash
 #
-# lock_screen.sh - Generic lock screen script using i3lock-color
+# lock_screen - blurred-screenshot lock using i3lock-color
 #
-# Features:
-#   - Screenshot of all monitors
-#   - Blur + darken effect
-#   - Overlay image (only on primary monitor)
-#   - Minimalist i3lock-color theme
+# Returns as soon as the screen is locked (so `lock_screen && systemctl suspend` works).
+# Works as an xss-lock locker: closes XSS_SLEEP_LOCK_FD once locked (--transfer-sleep-lock).
+# While locked: notifications paused, media paused, screen blanks after DPMS_TIMEOUT.
 #
-# Dependencies: scrot, imagemagick (convert), xrandr, i3lock-color
+# Dependencies: scrot, imagemagick 7 (magick), xrandr, i3lock-color; optional: dunst, playerctl
 
-set -euox pipefail
+set -uo pipefail
 
-# === Configurable Settings ===
-OVERLAY_IMAGE="$HOME/bin/rick-morty.png"   # path to overlay image
-OVERLAY_OFFSET_X=1000                       # offset from left edge of primary monitor
-OVERLAY_OFFSET_Y=500                       # offset from bottom of primary monitor
-BLUR_STRENGTH="0x8"                        # ImageMagick blur strength
-DARKEN_PERCENT=40                          # how much to darken (0-100)
-FONT="JetBrainsMono Nerd Font"             # font used by i3lock-color
+OVERLAY_IMAGE="$HOME/bin/rick-morty.png"   # drawn bottom-right of the primary monitor; "" to disable
+BLUR_SCALE=20                              # downscale % before blurring (lower = blurrier + faster)
+DARKEN_PERCENT=40
+DPMS_TIMEOUT=15                            # seconds until screen turns off while locked
+FONT="JetBrainsMono Nerd Font"
 
-OVERLAY_IMAGE="${OVERLAY_IMAGE:-}"
+pgrep -x i3lock >/dev/null && exit 0       # already locked
 
-# === Temp files ===
-SHOT=$(mktemp --suffix=.png /tmp/screen_locked.XXXXXX)
-BLUR=$(mktemp --suffix=.png /tmp/screen_blur.XXXXXX)
-FINAL=$(mktemp --suffix=.png /tmp/screen_final.XXXXXX)
+IMG=$(mktemp --suffix=.png)
+trap 'rm -f "$IMG"' EXIT
 
-cleanup() {
-    rm -f "$SHOT" "$BLUR" "$FINAL"
-    xset dpms 0 0 0
-}
-trap cleanup HUP INT TERM EXIT
-
-# === Take screenshot ===
-if ! scrot -o "$SHOT"; then
-    echo "scrot failed, using fallback background"
-    convert -size 1920x1080 xc:black "$SHOT"
-fi
-
-# === Blur & darken ===
-convert "$SHOT" -blur "$BLUR_STRENGTH" -fill black -colorize "$DARKEN_PERCENT%" "$BLUR"
-
-# === Detect primary monitor geometry ===
-PRIMARY=""
-PRIMARY=$(xrandr --query | awk '/ primary/{print $4; exit}') || true
-if [ -z "$PRIMARY" ]; then
-    # fallback: use first connected monitor
-    PRIMARY=$(xrandr --query | awk '/ connected/{print $3; exit}') || true
-fi
-
-if [ -n "$PRIMARY" ]; then
-    # Split geometry string WxH+X+Y safely
-    PW=$(echo "$PRIMARY" | cut -d'x' -f1)
-    PH=$(echo "$PRIMARY" | cut -d'x' -f2 | cut -d'+' -f1)
-    PX=$(echo "$PRIMARY" | cut -d'+' -f2)
-    PY=$(echo "$PRIMARY" | cut -d'+' -f3)
-
-    # Overlay image only on primary monitor
-    if [[ -f "$OVERLAY_IMAGE" ]]; then
-        convert "$BLUR" "$OVERLAY_IMAGE" \
-            -geometry +$((PX+OVERLAY_OFFSET_X))+$((PY+PH-OVERLAY_OFFSET_Y)) \
-            -composite "$FINAL"
-    else
-        echo "Overlay image not found: $OVERLAY_IMAGE"
-        cp "$BLUR" "$FINAL"
-    fi
+# Screenshot -> pixel-blur -> darken (downscaling first is ~10x faster than -blur on full res)
+if scrot -o "$IMG" 2>/dev/null; then
+    magick "$IMG" -scale "$BLUR_SCALE%" -blur 0x2 -scale "$((10000 / BLUR_SCALE))%" \
+        -fill black -colorize "$DARKEN_PERCENT%" "$IMG"
 else
-    echo "No monitor geometry detected; skipping overlay"
-    cp "$BLUR" "$FINAL"
+    magick -size 1920x1080 xc:black "$IMG"
 fi
 
-# === Lock screen ===
-i3lock \
-    -i "$FINAL" \
-    --inside-color=00000000 \
-    --ring-color=ffffff88 \
-    --line-uses-inside \
-    --keyhl-color=33ccffaa \
-    --bshl-color=ff3355aa \
-    --separator-color=00000000 \
-    --insidever-color=00000000 \
-    --ringver-color=33ccffaa \
-    --insidewrong-color=00000000 \
-    --ringwrong-color=ff3355aa \
-    --verif-text="..." \
-    --wrong-text="X" \
-    --noinput-text=" " \
-    --time-color=ffffffff \
-    --time-font="$FONT" \
-    --time-size=48 \
-    --date-color=ffffffff \
-    --date-font="$FONT" \
-    --date-size=20 \
-    --time-str="%H:%M" \
-    --date-str="%A, %d %B" \
-    --greeter-text="Locked" \
-    --greeter-font="$FONT" \
-    --greeter-size=24 \
-    --greeter-color=ffffffcc \
-    --clock \
-    --indicator \
-    --radius 120 \
-    --ring-width 10
-set +x
+# Overlay on primary monitor (geometry WxH+X+Y)
+geo=$(xrandr --query | awk '/ connected primary/{print $4; exit}')
+if [[ -f "$OVERLAY_IMAGE" && $geo =~ ^([0-9]+)x([0-9]+)\+([0-9]+)\+([0-9]+)$ ]]; then
+    read -r ow oh < <(magick identify -format '%w %h' "$OVERLAY_IMAGE")
+    x=$((BASH_REMATCH[3] + BASH_REMATCH[1] - ow))
+    y=$((BASH_REMATCH[4] + BASH_REMATCH[2] - oh))
+    magick "$IMG" "$OVERLAY_IMAGE" -geometry "+$x+$y" -composite "$IMG"
+fi
+
+dunstctl set-paused true 2>/dev/null
+playerctl -a pause 2>/dev/null
+xset +dpms dpms "$DPMS_TIMEOUT" "$DPMS_TIMEOUT" "$DPMS_TIMEOUT"
+
+# Layout: left-aligned column (clock / date / user / ring + status), vertically centred
+# on every monitor; the overlay sits bottom-right on the primary so nothing collides.
+L="x+140"; C="y+h/2"                       # column left edge, vertical centre
+R=14                                       # ring radius
+FG=ffffffff; DIM=ffffffaa; FAINT=ffffff55; ACCENT=89b4faff; ERR=f38ba8ff; NONE=00000000
+
+# i3lock forks once the screen is grabbed; the parent returning means we're locked.
+lock() { i3lock -i "$IMG" \
+    --ignore-empty-password \
+    --pass-media-keys --pass-volume-keys --pass-screen-keys \
+    --clock --force-clock --indicator \
+    --time-str="%H:%M"      --time-font="$FONT" --time-size=120 --time-color=$FG \
+    --time-align=1          --time-pos="$L:$C-20" \
+    --date-str="%A, %d %B"  --date-font="$FONT" --date-size=28  --date-color=$DIM \
+    --date-align=1          --date-pos="$L+6:$C+35" \
+    --greeter-text="$USER" --greeter-font="$FONT" --greeter-size=18 --greeter-color=$FAINT \
+    --greeter-align=1       --greeter-pos="$L+6:$C+85" \
+    --radius=$R --ring-width=3 --ind-pos="$L+6+$R:$C+130" \
+    --inside-color=$NONE --insidever-color=$NONE --insidewrong-color=$NONE \
+    --ring-color=$FAINT --ringver-color=$ACCENT --ringwrong-color=$ERR \
+    --keyhl-color=$ACCENT --bshl-color=$ERR --line-uses-inside --separator-color=$NONE \
+    --verif-text="Verifying…" --wrong-text="Wrong password (3 failures = 10 min lockout)" --noinput-text="" \
+    --lock-text="" --lockfailed-text="Lock failed" \
+    --verif-font="$FONT" --wrong-font="$FONT" --verif-size=16 --wrong-size=16 \
+    --verif-color=$ACCENT --wrong-color=$ERR --modif-color=$DIM \
+    --verif-align=1 --wrong-align=1 --modif-align=1 \
+    --verif-pos="$L+6+2*$R+16:$C+136" --wrong-pos="$L+6+2*$R+16:$C+136" \
+    --modif-pos="$L+6:$C+175"; }
+
+# i3lock must not inherit xss-lock's sleep-delay fd, or suspend waits for unlock
+if [[ -n ${XSS_SLEEP_LOCK_FD:-} ]]; then lock {XSS_SLEEP_LOCK_FD}<&-; else lock; fi \
+    || { dunstctl set-paused false 2>/dev/null; xset dpms 0 0 0; exit 1; }
+
+# Locked: let xss-lock proceed with suspend
+[[ -n ${XSS_SLEEP_LOCK_FD:-} ]] && exec {XSS_SLEEP_LOCK_FD}<&-
+
+# Restore after unlock, in the background so callers aren't blocked
+setsid -f bash -c 'while pgrep -x i3lock >/dev/null; do sleep 1; done
+    dunstctl set-paused false 2>/dev/null; xset dpms 0 0 0' >/dev/null 2>&1
