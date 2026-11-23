@@ -142,7 +142,7 @@ match_desktop() {
     case "$class" in
         firefox|firefox-esr|google-chrome|chromium) emit "desktop=^2 follow=off"; return 0 ;;
         alacritty|xterm) emit "desktop=^1"; return 0 ;;
-        code) emit "desktop=^3"; return 0 ;;
+        code|com.microsoft.vscode) emit "desktop=^3"; return 0 ;;
     esac
     return 1
 }
