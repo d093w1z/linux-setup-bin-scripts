@@ -18,7 +18,7 @@
   for m in $outputs; do
     export MONITOR=$m
 
-    if [[ $m == $tray_output ]]; then
+    if [[ $m == "$tray_output" ]]; then
       polybar --reload mybar_with_tray 200>&- </dev/null >~/bin/logs/polybar-$m.log 2>&1 &
     else
       polybar --reload mybar_no_tray 200>&- </dev/null >~/bin/logs/polybar-$m.log 2>&1 &

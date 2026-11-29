@@ -1,19 +1,15 @@
-#!/bin/zsh
-OPT=$1
-if [[ $OPT == "mute" ]]
-then
-	for SINK in $(pactl list sinks | grep "Sink #"|cut -b7-)
-	do
-	  pactl set-sink-mute $SINK toggle
-	done
-else
-	VOLUME=$OPT
-	for SINK in $(pactl list sinks | grep "Sink #"|cut -b7-)
-	do
-	  pactl set-sink-volume $SINK $VOLUME
-	done
-fi
-# pactl set-sink-mute alsa_output.usb-C-Media_Electronics_Inc._USB_Audio_Device-00.analog-stereo toggle
+#!/usr/bin/env bash
+# vol_ctrl.sh mute | +N% | -N%
+# Applies to every sink (laptop, USB, HDMI) so the keys work whatever is playing.
+# Volume is capped at 100%: above that PulseAudio/PipeWire amplifies and distorts.
 
-
-
+for sink in $(pactl list short sinks | cut -f1); do
+    if [[ $1 == mute ]]; then
+        pactl set-sink-mute "$sink" toggle
+    else
+        pactl set-sink-volume "$sink" "$1"
+        if [[ $(pactl get-sink-volume "$sink") =~ ([0-9]+)% ]] && (( BASH_REMATCH[1] > 100 )); then
+            pactl set-sink-volume "$sink" 100%
+        fi
+    fi
+done

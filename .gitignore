@@ -1,4 +1,4 @@
-.log
-*log*
-log
-**.vscode
+# runtime logs written by bspwmrc, polybar and the scripts
+logs/
+*.log
+.vscode/

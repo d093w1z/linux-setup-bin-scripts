@@ -14,7 +14,7 @@ OVERLAY_IMAGE="$HOME/bin/rick-morty.png"   # drawn bottom-right of the primary m
 BLUR_SCALE=20                              # downscale % before blurring (lower = blurrier + faster)
 DARKEN_PERCENT=40
 DPMS_TIMEOUT=15                            # seconds until screen turns off while locked
-FONT="JetBrainsMono Nerd Font"
+FONT="Iosevka Nerd Font"
 
 pgrep -x i3lock >/dev/null && exit 0       # already locked
 
@@ -46,7 +46,7 @@ xset +dpms dpms "$DPMS_TIMEOUT" "$DPMS_TIMEOUT" "$DPMS_TIMEOUT"
 # on every monitor; the overlay sits bottom-right on the primary so nothing collides.
 L="x+140"; C="y+h/2"                       # column left edge, vertical centre
 R=14                                       # ring radius
-FG=ffffffff; DIM=ffffffaa; FAINT=ffffff55; ACCENT=89b4faff; ERR=f38ba8ff; NONE=00000000
+FG=ffffffff; DIM=ffffffaa; FAINT=ffffff55; ACCENT=F8D8CDff; ERR=f38ba8ff; NONE=00000000
 
 # i3lock forks once the screen is grabbed; the parent returning means we're locked.
 lock() { i3lock -i "$IMG" \

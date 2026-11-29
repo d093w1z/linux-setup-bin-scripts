@@ -13,7 +13,7 @@ YES=" Yes"
 NO=" No"
 
 # Border used to identify the window awaiting confirmation.
-CONFIRM_BORDER_COLOR="#d79921"
+CONFIRM_BORDER_COLOR="#A54242"   # palette alert red
 
 # Default confirmation text.
 DEFAULT_MESSAGE="Are you sure?"
