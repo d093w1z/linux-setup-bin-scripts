@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 # vol_ctrl.sh mute | +N% | -N%
-# Applies to every sink (laptop, USB, HDMI) so the keys work whatever is playing.
-# Volume is capped at 100%: above that PulseAudio/PipeWire amplifies and distorts.
+# Acts on the default output only (switch outputs with ~/bin/audio-switch), so the
+# keys, polybar's number and its scroll wheel all control the same device.
+# -l 1.0 caps volume at 100%: above that PipeWire amplifies and distorts.
 
-for sink in $(pactl list short sinks | cut -f1); do
-    if [[ $1 == mute ]]; then
-        pactl set-sink-mute "$sink" toggle
-    else
-        pactl set-sink-volume "$sink" "$1"
-        if [[ $(pactl get-sink-volume "$sink") =~ ([0-9]+)% ]] && (( BASH_REMATCH[1] > 100 )); then
-            pactl set-sink-volume "$sink" 100%
-        fi
-    fi
-done
+sink=@DEFAULT_AUDIO_SINK@
+case $1 in
+    mute) wpctl set-mute "$sink" toggle ;;
+    +*)   wpctl set-mute "$sink" 0; wpctl set-volume -l 1.0 "$sink" "${1#+}+" ;;
+    -*)   wpctl set-volume "$sink" "${1#-}-" ;;
+    *)    echo "usage: $0 mute|+N%|-N%" >&2; exit 1 ;;
+esac

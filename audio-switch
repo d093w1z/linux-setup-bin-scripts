@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# audio-switch [out|in|watch]
+#   out (default)  rofi menu: pick the default output; playing streams move to it
+#   in             same for the default input (mic); recording streams move to it
+#   watch          polybar: print "<icon> <volume>" for the default output on every change
+# Device names come from ~/.config/wireplumber/wireplumber.conf.d/51-devices.conf
+
+ACCENT="#F8D8CD"; DIM="#2C434E"   # polybar palette (primary / disabled)
+
+icon() {  # by the node.nick set in the WirePlumber rules
+    case $1 in
+        Headset*) printf '\U000F02CB' ;;   # 󰋋
+        Speakers*) printf '\U000F04C3' ;;  # 󰓃
+        Monitor*) printf '\U000F0379' ;;   # 󰍹
+        *) printf '\U000F057E' ;;          # 󰕾
+    esac
+}
+
+label() {
+    local nick vol pct
+    nick=$(pactl -f json list sinks | jq -r --arg d "$(pactl get-default-sink)" \
+        '.[] | select(.name == $d) | .properties."node.nick" // .description')
+    vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@)   # "Volume: 0.65" or "Volume: 0.65 [MUTED]"
+    pct=$(awk '{printf "%d", $2 * 100 + 0.5}' <<<"$vol")
+    if [[ $vol == *MUTED* ]]; then
+        printf '%%{F%s}%s muted%%{F-}\n' "$DIM" "$(icon "$nick")"
+    else
+        printf '%%{F%s}%s%%{F-} %d%%\n' "$ACCENT" "$(icon "$nick")" "$pct"
+    fi
+}
+
+case ${1:-out} in
+watch)
+    label
+    # sink volume/mute changes and default-device changes; ignore per-app stream churn
+    pactl subscribe | grep --line-buffered -E "'change' on (sink|server)|'(new|remove)' on sink " |
+        while read -r _; do label; done
+    exit ;;
+in)  list=sources; set="set-default-source"; move="move-source-output"; streams=source-outputs
+     current=$(pactl get-default-source); prompt=input ;;
+out) list=sinks;   set="set-default-sink";   move="move-sink-input";    streams=sink-inputs
+     current=$(pactl get-default-sink);   prompt=output ;;
+*)   echo "usage: $0 [out|in|watch]" >&2; exit 1 ;;
+esac
+
+# "name<TAB>description" for real devices (skip output monitors)
+mapfile -t rows < <(pactl -f json list "$list" |
+    jq -r 'sort_by(-(.properties."priority.session" // "0" | tonumber)) | .[] | select(.name | endswith(".monitor") | not) | "\(.name)\t\(.description)"')
+menu=() active=0
+for i in "${!rows[@]}"; do
+    [[ ${rows[i]%%$'\t'*} == "$current" ]] && active=$i
+    menu+=("${rows[i]#*$'\t'}")
+done
+
+choice=$(printf '%s\n' "${menu[@]}" |
+    rofi -dmenu -i -p "$prompt" -format i -a "$active" -selected-row "$active") || exit 0
+name=${rows[choice]%%$'\t'*}
+
+pactl "$set" "$name"
+for id in $(pactl list short "$streams" | cut -f1); do
+    pactl "$move" "$id" "$name" 2>/dev/null
+done
+dunstify -a audio -r 5555 -t 1500 "Audio $prompt" "${menu[choice]}"
