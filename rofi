@@ -1,0 +1,4 @@
+#!/bin/sh
+# rofi ignores Xft.dpi (renders at 96); pass it so rofi follows ~/.Xresources.
+dpi=$(xrdb -get Xft.dpi 2>/dev/null)
+exec /usr/bin/rofi -dpi "${dpi:-96}" "$@"
