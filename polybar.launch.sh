@@ -7,6 +7,12 @@
   # A hung polybar can ignore SIGTERM; never wait forever while holding the lock
   for _ in $(seq 20); do pgrep -u $UID -x polybar >/dev/null || break; sleep 0.1; done
   killall -q -9 polybar
+  # Module scripts outlive a killed polybar and keep the bspwm socket open unread;
+  # once its buffer fills, bspwm blocks and the whole WM freezes. Reap them.
+  pkill -u $UID -f 'bspc subscribe desktop_focus'
+  pkill -u $UID -f 'audio-switch watch'
+  pkill -u $UID -f 'polybar-now-playing'
+  pkill -u $UID -fx 'pactl subscribe'
 
   # Only active monitors (connected-but-off outputs would make polybar fail)
   monitors=$(polybar --list-monitors)
