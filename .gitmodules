@@ -10,3 +10,6 @@
 [submodule "siji"]
 	path = siji
 	url = https://github.com/stark/siji
+[submodule "lidmon"]
+	path = lidmon
+	url = git@github.com:d093w1z/lidmon.git
