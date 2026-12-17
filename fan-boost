@@ -1,0 +1,92 @@
+#!/bin/bash
+#
+# fan-boost toggle | menu | status
+#   toggle   cooler boost (both fans at max) on/off
+#   menu     rofi: presets, or change one setting at a time
+#   status   polybar: CPU temperature and fan speed, coloured while boosted
+# Needs the msi-ec driver (AUR msi-ec-dkms-git) and the sudoers rule in
+# /etc/sudoers.d/fan-boost (see "Fan Control" in the dotfiles README).
+
+ec=/sys/devices/platform/msi-ec
+notify() { dunstify -a fan-boost -r 5556 -t 2000 "Fans" "$1"; }
+fail() { notify "❌ $1"; echo "[ERROR] $1" >&2; exit 1; }
+get() { echo "$(<"$ec/$1")"; }
+put() {  # put <control> <value>; skips the write if it is already set
+    [[ $(get "$1") == "$2" ]] && return
+    echo "$2" | sudo -n /usr/bin/tee "$ec/$1" >/dev/null || fail "can't set $1 (sudo rule missing?)"
+}
+flip() { [[ $(get "$1") == on ]] && put "$1" off || put "$1" on; }
+cycle() {  # cycle <control> <values...>: set the value after the current one
+    local c=$1 cur i; shift; cur=$(get "$c")
+    for ((i = 1; i <= $#; i++)); do
+        [[ ${!i} == "$cur" ]] && { i=$((i % $# + 1)); put "$c" "${!i}"; return; }
+    done
+    put "$c" "$1"
+}
+preset() {  # preset <name> <shift_mode> <fan_mode> <super_battery> <cooler_boost>
+    # shift_mode first: the EC switches super_battery on with eco and off with comfort
+    put shift_mode "$2"; put fan_mode "$3"; put super_battery "$4"; put cooler_boost "$5"
+    notify "$1"
+}
+
+tile() {  # tile <icon> <title> <subtitle> <a> <b>: a multi-line rofi row, highlighted if a == b
+    printf "<span size='200%%'>$1</span>\n%s\n<span size='85%%' alpha='65%%'>%s</span>" "$2" "$3"
+    [[ $4 == "$5" ]] && printf '\0active\x1ftrue'
+    printf '|'
+}
+chip() {  # chip <label> <cpu|gpu>
+    echo "<span alpha='60%'>$1</span>  <b>$(get "$2/realtime_temperature")°</b>  $(get "$2/realtime_fan_speed") <span alpha='60%'>rpm</span>"
+}
+
+if [[ ! -r $ec/cooler_boost ]]; then
+    [[ $1 == status ]] && { echo; exit 0; }   # no driver: hide the module
+    fail "msi-ec driver not loaded"
+fi
+
+case $1 in
+toggle)
+    flip cooler_boost
+    notify "Cooler boost $(get cooler_boost)"
+    ;;
+status)
+    text="$(get cpu/realtime_temperature)° $(get cpu/realtime_fan_speed)"
+    [[ $(get cooler_boost) == on ]] && text="%{F#8ABEB7}$text%{F-}"
+    echo "$text"
+    ;;
+menu)
+    row=0
+    while true; do
+        shift_mode=$(get shift_mode) fan_mode=$(get fan_mode)
+        super=$(get super_battery) boost=$(get cooler_boost)
+        now="$shift_mode $fan_mode $super $boost"
+        row=$({
+            tile '\U000F0322' "Everyday"      "balanced"     "$now" "comfort auto off off"
+            tile '\U000F0594' "Quiet"         "silent fans"  "$now" "eco silent off off"
+            tile '\U000F0079' "Battery"       "save power"   "$now" "eco auto on off"
+            tile '\U000F0463' "Full power"    "fans at max"  "$now" "turbo auto off on"
+            tile '\U000F0210' "Cooler boost"  "$boost"       "$boost" on
+            tile '\U000F062E' "Fan mode"      "$fan_mode"    0 1
+            tile '\U000F04C5' "Performance"   "$shift_mode"  0 1
+            tile '\U000F032A' "Super battery" "$super"       "$super" on
+        } | rofi -dmenu -no-custom -markup-rows -sep '|' -eh 4 -format i \
+                -theme ~/.config/rofi/fan-boost.rasi -selected-row "$row" \
+                -kb-move-char-back Control+b -kb-move-char-forward Control+f \
+                -kb-row-left Left,h -kb-row-right Right,l -kb-row-up Up,k -kb-row-down Down,j \
+                -hover-select -me-select-entry '' -me-accept-entry MousePrimary \
+                -mesg "$(chip CPU cpu)      $(chip GPU gpu)") || exit 0
+        case $row in
+            0) preset Everyday     comfort auto   off off; exit ;;
+            1) preset Quiet        eco     silent off off; exit ;;
+            2) preset Battery      eco     auto   on  off; exit ;;
+            3) preset "Full power" turbo   auto   off on;  exit ;;
+            # single settings: apply, then show the menu again
+            4) flip cooler_boost ;;
+            5) cycle fan_mode auto silent advanced ;;
+            6) cycle shift_mode eco comfort turbo ;;
+            7) flip super_battery ;;
+            *) exit 1 ;;
+        esac
+    done
+    ;;
+*) echo "usage: $0 toggle|menu|status" >&2; exit 1 ;;
+esac
