@@ -69,10 +69,7 @@ menu)
             tile '\U000F04C5' "Performance"   "$shift_mode"  0 1
             tile '\U000F032A' "Super battery" "$super"       "$super" on
         } | rofi -dmenu -no-custom -markup-rows -sep '|' -eh 4 -format i \
-                -theme ~/.config/rofi/fan-boost.rasi -selected-row "$row" \
-                -kb-move-char-back Control+b -kb-move-char-forward Control+f \
-                -kb-row-left Left,h -kb-row-right Right,l -kb-row-up Up,k -kb-row-down Down,j \
-                -hover-select -me-select-entry '' -me-accept-entry MousePrimary \
+                -theme ~/.config/rofi/tiles.rasi -selected-row "$row" \
                 -mesg "$(chip CPU cpu)      $(chip GPU gpu)") || exit 0
         case $row in
             0) preset Everyday     comfort auto   off off; exit ;;

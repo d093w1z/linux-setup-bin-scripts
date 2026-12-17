@@ -6,11 +6,7 @@ set -u
 # Configuration
 # -----------------------------------------------------------------------------
 
-ROFI_DIR="$HOME/.config/rofi/powermenu/type-1"
-ROFI_THEME="style-1"
-
-YES=" Yes"
-NO=" No"
+ROFI_THEME="$HOME/.config/rofi/tiles.rasi"
 
 # Border used to identify the window awaiting confirmation.
 CONFIRM_BORDER_COLOR="#A54242"   # palette alert red
@@ -59,30 +55,12 @@ confirm_cmd() {
     local message="${1:-$DEFAULT_MESSAGE}"
     local title="${2:-Confirmation}"
 
-    rofi \
-        -theme-str 'window {
-            location: center;
-            anchor: center;
-            fullscreen: false;
-            width: 250px;
-        }' \
-        -theme-str 'mainbox {
-            children: [ "message", "listview" ];
-        }' \
-        -theme-str 'listview {
-            columns: 2;
-            lines: 1;
-        }' \
-        -theme-str 'element-text {
-            horizontal-align: 0.5;
-        }' \
-        -theme-str 'textbox {
-            horizontal-align: 0.5;
-        }' \
-        -dmenu \
-        -p "$title" \
-        -mesg "$message" \
-        -theme "${ROFI_DIR}/${ROFI_THEME}.rasi"
+    printf "<span size='150%%'>%b</span>\n%s|" '\U000F012C' Yes '\U000F0156' No |
+        rofi -dmenu -no-custom -markup-rows -sep '|' -eh 3 -format i \
+            -theme "$ROFI_THEME" \
+            -theme-str 'window {width: 18em;} listview {columns: 2; lines: 1;} element {padding: 8px 4px;}' \
+            -p "$title" \
+            -mesg "$message"
 }
 
 # -----------------------------------------------------------------------------
@@ -96,10 +74,9 @@ confirm() {
 
     highlight_window
 
-    selected="$(printf '%s\n%s\n' "$YES" "$NO" |
-        confirm_cmd "$message" "$title")"
+    selected="$(confirm_cmd "$message" "$title")"
 
-    [[ "$selected" == "$YES" ]]
+    [[ "$selected" == 0 ]]
 }
 
 # -----------------------------------------------------------------------------

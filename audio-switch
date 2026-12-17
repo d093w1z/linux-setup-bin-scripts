@@ -49,15 +49,18 @@ mapfile -t rows < <(pactl -f json list "$list" |
 menu=() active=0
 for i in "${!rows[@]}"; do
     [[ ${rows[i]%%$'\t'*} == "$current" ]] && active=$i
-    menu+=("${rows[i]#*$'\t'}")
+    desc=${rows[i]#*$'\t'}
+    [[ $list == sources ]] && glyph=$'\U000F036C' || glyph=$(icon "$desc")   # 󰍬 for mics
+    menu+=("$glyph  $desc")
 done
 
 choice=$(printf '%s\n' "${menu[@]}" |
-    rofi -dmenu -i -p "$prompt" -format i -a "$active" -selected-row "$active") || exit 0
+    rofi -dmenu -no-custom -format i -a "$active" -selected-row "$active" -mesg "Audio $prompt" \
+        -theme-str 'window {width: 22em;} mainbox {children: [message, listview];}') || exit 0
 name=${rows[choice]%%$'\t'*}
 
 pactl "$set" "$name"
 for id in $(pactl list short "$streams" | cut -f1); do
     pactl "$move" "$id" "$name" 2>/dev/null
 done
-dunstify -a audio -r 5555 -t 1500 "Audio $prompt" "${menu[choice]}"
+dunstify -a audio -r 5555 -t 1500 "Audio $prompt" "${rows[choice]#*$'\t'}"
