@@ -36,14 +36,15 @@ if [ -z "${id}" ]; then
         notify-send "Scratchpad" "${executable%% *} is not installed"
         exit 1
     fi
-    # Launch, then float+stick the window once it maps (by class/instance, so no
-    # wildcard one-shot rule that could linger and grab some other window)
+    # One-shot rules (class or instance) so it maps floating, with no tiled flicker;
+    # removed below so an unused one can't linger and grab a later window
+    rules=("${exec_name}:*:*" "*:${exec_name}:*")
+    for r in "${rules[@]}"; do bspc rule -a "${r}" -o state=floating sticky=on; done
     ${executable} &
     for _ in $(seq 300); do id=$(find_ids | head -1); [ -n "${id}" ] && break; sleep 0.1; done
+    for r in "${rules[@]}"; do bspc rule -r "${r}"; done 2>/dev/null
     # Empty id would make bspc act on the focused window
-    if [ -n "${id}" ]; then
-        bspc node "${id}" -t floating -g sticky
-    else
+    if [ -z "${id}" ]; then
         notify-send "Scratchpad" "No ${exec_name} window after launching: ${executable}"
     fi
 else
